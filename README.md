@@ -45,6 +45,47 @@ exactly what an agent is good at.
 Later: more architectures, C++/Rust/Go, user-supplied toolchains and sysroots
 for custom targets, reproducible builds and signed artifacts.
 
+## Try the CLI prototype
+
+Milestone 1 is a command-line prototype that runs the agent build loop locally
+in Docker. It currently supports **arm64 (aarch64) Linux with glibc** and is
+aimed at small C projects (Make, CMake, Autotools, Meson).
+
+Requirements: Python 3.10+, Docker, git, and Claude API credentials
+(`ant auth login`, or set `ANTHROPIC_API_KEY`).
+
+```sh
+pip install -e .
+buildanywhere build https://github.com/antirez/kilo --arch arm64
+```
+
+The first run builds the sandbox image (`buildanywhere/aarch64-linux-gnu:dev`,
+Ubuntu 24.04 with the cross toolchain and `qemu-user-static`). The source is
+cloned on the host, then the agent works inside a container with no network,
+no capabilities, a read-only root filesystem and CPU, memory and process limits.
+
+Outputs land in `dist/<project>-<triple>/`:
+
+| File | Contents |
+| --- | --- |
+| `<binary>` | The executable, verified to be an ELF for the requested target |
+| `SHA256SUMS` | Checksum of the binary |
+| `summary.md` | What the agent did, any changes it made, and the smoke test, or why it failed |
+| `build.log` | The agent's notes and the full output of every command it ran |
+| `build.json` | Machine-readable record: commit, toolchain, model, commands, tokens |
+| `source.patch` | Any changes the agent made to tracked source files |
+
+Useful flags: `--ref v1.2.3`, `--link dynamic`, `--model`, `--effort`,
+`--max-iterations`, `--max-minutes`, `--max-tokens`, `--cpus`, `--memory`.
+
+Tests (the end-to-end ones use a scripted stand-in for the model, so they need
+Docker but no API key):
+
+```sh
+pip install -e '.[dev]'
+pytest
+```
+
 ## Security
 
 Every build runs untrusted code, so security is a core design constraint:
@@ -59,7 +100,7 @@ See [docs/design.md](docs/design.md) for the full design.
 
 ## Status
 
-Early design stage. Contributions and ideas are welcome via issues.
+Early prototype: the CLI for arm64 works end to end; x86_64 and riscv64 images, the test corpus and the web service come next. Contributions and ideas are welcome via issues.
 
 ## License
 
