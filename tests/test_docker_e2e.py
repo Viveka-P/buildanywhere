@@ -13,6 +13,9 @@ from types import SimpleNamespace
 import pytest
 
 from buildanywhere.cli import main
+from buildanywhere.targets import TARGETS
+
+ALL_TARGETS = [t for (_, libc), t in TARGETS.items() if libc == "glibc"]
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "hello-make"
 
@@ -59,35 +62,70 @@ def repo(tmp_path):
     return src
 
 
-def test_scripted_arm64_build(repo, tmp_path):
+@pytest.mark.parametrize("target", ALL_TARGETS, ids=lambda t: t.arch)
+def test_scripted_build(repo, tmp_path, target):
+    triple = target.triple
     client = ScriptedClient([
         ("list_dir", {"path": "."}),
         ("read_file", {"path": "Makefile"}),
-        ("run", {"cmd": "make CC=aarch64-linux-gnu-gcc LDFLAGS=-static"}),
+        ("run", {"cmd": f"make CC={triple}-gcc LDFLAGS=-static"}),
         ("inspect_binary", {"path": "hello"}),
-        ("run", {"cmd": "timeout 10 qemu-aarch64-static ./hello --version"}),
-        ("finish", {"artifact_path": "hello", "summary": "Built with make CC=aarch64-linux-gnu-gcc LDFLAGS=-static.",
-                    "smoke_test": "qemu-aarch64-static ./hello --version -> hello 1.0"}),
+        ("run", {"cmd": f"timeout 10 {target.qemu} ./hello --version"}),
+        ("finish", {"artifact_path": "hello", "summary": f"Built with make CC={triple}-gcc LDFLAGS=-static.",
+                    "smoke_test": f"{target.qemu} ./hello --version -> hello 1.0"}),
     ])
     out = tmp_path / "dist"
-    rc = main(["build", str(repo), "--arch", "arm64", "--out", str(out)], client_factory=lambda: client)
+    rc = main(["build", str(repo), "--arch", target.arch, "--out", str(out)], client_factory=lambda: client)
     assert rc == 0
 
-    d = out / "hello-aarch64-linux-gnu"
+    d = out / f"hello-{triple}"
     build = json.loads((d / "build.json").read_text())
     assert build["status"] == "success"
-    assert build["target"]["triple"] == "aarch64-linux-gnu"
-    assert "aarch64-linux-gnu-gcc" in build["toolchain"]
+    assert build["target"]["triple"] == triple
+    assert f"{triple}-gcc" in build["toolchain"]
     data = (d / "hello").read_bytes()
-    assert data[:4] == b"\x7fELF" and int.from_bytes(data[18:20], "little") == 183
+    assert data[:4] == b"\x7fELF" and int.from_bytes(data[18:20], "little") == target.elf_machine
     assert build["artifact"]["sha256"] in (d / "SHA256SUMS").read_text()
     log = (d / "build.log").read_text()
     assert "hello 1.0" in log
     # The tool output the model saw included the inspect result (4th tool result).
     msgs = client.requests[-1]["messages"]
     results = [m["content"][0]["content"] for m in msgs if m["role"] == "user" and isinstance(m["content"], list)]
-    assert "matches requested target aarch64-linux-gnu: yes" in results[3]
+    assert f"matches requested target {triple}: yes" in results[3]
     assert "(none: static)" in results[3]
+
+
+ZLIB_PROG = r"""
+#include <stdio.h>
+#include <zlib.h>
+int main(void) { printf("zlib %s\n", zlibVersion()); return 0; }
+"""
+
+
+@pytest.mark.parametrize("target", ALL_TARGETS, ids=lambda t: t.arch)
+def test_install_package_for_target(repo, tmp_path, target):
+    """The agent can install a target-arch library from the Ubuntu archive and link against it."""
+    triple, arch = target.triple, target.deb_arch
+    client = ScriptedClient([
+        ("run", {"cmd": "test -e /usr/include/zlib.h && echo HAVE-ZLIB || echo NO-ZLIB"}),
+        ("install_package", {"names": [f"zlib1g-dev:{arch}"]}),
+        ("install_package", {"names": ["curl; rm -rf /"]}),
+        ("write_file", {"path": "z.c", "content": ZLIB_PROG}),
+        ("run", {"cmd": f"{triple}-gcc -static -o z z.c $(pkg-config --libs zlib) && "
+                        f"timeout 10 {target.qemu} ./z"}),
+        ("finish", {"artifact_path": "z", "summary": "linked against zlib"}),
+    ])
+    out = tmp_path / "dist"
+    rc = main(["build", str(repo), "--arch", target.arch, "--out", str(out)], client_factory=lambda: client)
+    assert rc == 0
+    msgs = client.requests[-1]["messages"]
+    results = [m["content"][0] for m in msgs if m["role"] == "user" and isinstance(m["content"], list)]
+    assert "NO-ZLIB" in results[0]["content"]
+    assert results[1]["content"].startswith("[exit code 0]"), results[1]["content"]
+    assert results[2]["is_error"] and "invalid package name" in results[2]["content"]
+    assert "zlib 1." in results[4]["content"]
+    build = json.loads((out / f"hello-{triple}" / "build.json").read_text())
+    assert build["packages_installed"] == [f"zlib1g-dev:{arch}"]
 
 
 def test_finish_rejects_wrong_arch_and_network_is_off(repo, tmp_path):

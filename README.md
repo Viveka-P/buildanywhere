@@ -48,8 +48,8 @@ for custom targets, reproducible builds and signed artifacts.
 ## Try the CLI prototype
 
 Milestone 1 is a command-line prototype that runs the agent build loop locally
-in Docker. It currently supports **arm64 (aarch64) Linux with glibc** and is
-aimed at small C projects (Make, CMake, Autotools, Meson).
+in Docker. It supports **x86_64, arm64 (aarch64) and riscv64 Linux with glibc**
+and is aimed at small C projects (Make, CMake, Autotools, Meson).
 
 Requirements: Python 3.10+, Docker, git, and Claude API credentials
 (`ant auth login`, or set `ANTHROPIC_API_KEY`).
@@ -57,12 +57,23 @@ Requirements: Python 3.10+, Docker, git, and Claude API credentials
 ```sh
 pip install -e .
 buildanywhere build https://github.com/antirez/kilo --arch arm64
+buildanywhere targets   # list supported targets
 ```
 
-The first run builds the sandbox image (`buildanywhere/aarch64-linux-gnu:dev`,
-Ubuntu 24.04 with the cross toolchain and `qemu-user-static`). The source is
-cloned on the host, then the agent works inside a container with no network,
-no capabilities, a read-only root filesystem and CPU, memory and process limits.
+The first run for a target builds its sandbox image (for example
+`buildanywhere/riscv64-linux-gnu:dev`: Ubuntu 24.04 amd64 with the cross
+toolchain and `qemu-user-static`). The source is cloned on the host, then the
+agent works inside a container with no network, running as a non-root user with
+`no-new-privileges` and CPU, memory and process limits.
+
+If the project needs a library that is not in the image, the agent can call
+`install_package`. Packages come only from the official Ubuntu archives
+(`archive.ubuntu.com` and `ports.ubuntu.com`). They are downloaded by a separate
+short-lived container that never sees the source tree, then installed offline
+in the sandbox. Target-architecture libraries (`zlib1g-dev:riscv64`) are
+unpacked with their dependencies instead of going through apt multiarch, which
+breaks whenever the ports archive lags behind amd64. Set
+`BUILDANYWHERE_APT_PROXY` if your network needs an HTTP proxy for apt.
 
 Outputs land in `dist/<project>-<triple>/`:
 
@@ -76,7 +87,8 @@ Outputs land in `dist/<project>-<triple>/`:
 | `source.patch` | Any changes the agent made to tracked source files |
 
 Useful flags: `--ref v1.2.3`, `--link dynamic`, `--model`, `--effort`,
-`--max-iterations`, `--max-minutes`, `--max-tokens`, `--cpus`, `--memory`.
+`--max-iterations`, `--max-minutes`, `--max-tokens`, `--max-packages`, `--cpus`,
+`--memory`.
 
 Tests (the end-to-end ones use a scripted stand-in for the model, so they need
 Docker but no API key):
@@ -100,7 +112,7 @@ See [docs/design.md](docs/design.md) for the full design.
 
 ## Status
 
-Early prototype: the CLI for arm64 works end to end; x86_64 and riscv64 images, the test corpus and the web service come next. Contributions and ideas are welcome via issues.
+Early prototype: the CLI works end to end for x86_64, arm64 and riscv64 (glibc); musl targets, the test corpus and the web service come next. Contributions and ideas are welcome via issues.
 
 ## License
 
