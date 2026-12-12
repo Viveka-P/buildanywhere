@@ -63,4 +63,4 @@ Early design stage. Contributions and ideas are welcome via issues.
 
 ## License
 
-TBD.
+[MIT](LICENSE)
