@@ -21,7 +21,7 @@ buildanywhere = "buildanywhere.cli:main"
 include = ["buildanywhere*"]
 
 [tool.setuptools.package-data]
-"buildanywhere.images" = ["*.Dockerfile"]
+"buildanywhere.images" = ["*.Dockerfile", "*.sh"]
 
 [tool.pytest.ini_options]
 markers = ["docker: needs a running Docker daemon"]

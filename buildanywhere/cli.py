@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     b = sub.add_parser("build", help="build a repository for a target architecture")
     b.add_argument("repo", help="git URL of the repository (or a local path)")
-    b.add_argument("--arch", required=True, help="target architecture, e.g. arm64")
+    b.add_argument("--arch", required=True, help="target architecture: x86_64, arm64 or riscv64")
     b.add_argument("--ref", help="branch or tag to build (default: the default branch)")
     b.add_argument("--libc", default="glibc", help="target libc (default: glibc)")
     b.add_argument("--link", choices=["static", "dynamic"], default="static",
@@ -49,6 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--max-minutes", type=int, default=45, help="wall-clock budget (default: 45)")
     b.add_argument("--max-tokens", type=int, default=2_000_000,
                    help="total input+output token budget (default: 2,000,000)")
+    b.add_argument("--max-packages", type=int, default=60,
+                   help="max packages the agent may install (default: 60)")
     b.add_argument("--cpus", default="2", help="sandbox CPU limit (default: 2)")
     b.add_argument("--memory", default="4g", help="sandbox memory limit (default: 4g)")
     b.add_argument("--rebuild-image", action="store_true", help="rebuild the sandbox image first")
@@ -86,7 +88,8 @@ def cmd_build(args: argparse.Namespace, client_factory: Callable[[], Any]) -> in
             agent = BuildAgent(
                 client, sb, target, model=args.model, effort=args.effort, link=args.link,
                 budget=Budget(max_iterations=args.max_iterations, max_tokens=args.max_tokens,
-                              max_seconds=args.max_minutes * 60),
+                              max_seconds=args.max_minutes * 60,
+                              max_packages=args.max_packages),
                 log=log,
             )
             task = (

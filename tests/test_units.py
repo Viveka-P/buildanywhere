@@ -28,6 +28,8 @@ def test_parse_header_rejects_non_elf():
 def test_resolve_target_aliases():
     assert resolve("arm64").triple == "aarch64-linux-gnu"
     assert resolve("AArch64").triple == "aarch64-linux-gnu"
+    assert resolve("amd64").triple == "x86_64-linux-gnu"
+    assert resolve("riscv64").triple == "riscv64-linux-gnu"
     with pytest.raises(ValueError):
         resolve("mips")
     with pytest.raises(ValueError):
@@ -54,3 +56,17 @@ def test_truncate_keeps_head_and_tail():
 def test_repo_slug():
     assert _repo_slug("https://github.com/jqlang/jq.git") == "jq"
     assert _repo_slug("https://github.com/antirez/kilo/") == "kilo"
+
+
+def test_package_name_validation():
+    from buildanywhere.sandbox import PACKAGE_RE
+    for ok in ["zlib1g-dev:arm64", "libstdc++-13-dev", "pkg-config", "libssl-dev:riscv64"]:
+        assert PACKAGE_RE.match(ok), ok
+    for bad in ["curl; rm -rf /", "-oFoo=bar", "pkg:mips", "../x", "Foo", "a b", ""]:
+        assert not PACKAGE_RE.match(bad), bad
+
+
+def test_image_files_are_packaged():
+    from buildanywhere.targets import Target
+    files = Target.image_files()
+    assert "ARG TRIPLE" in files["cross.Dockerfile"] and "ports.ubuntu.com" in files["setup-apt.sh"]

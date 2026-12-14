@@ -48,6 +48,7 @@ def collect(out_dir: Path, *, sandbox: Sandbox, target: Target, result: AgentRes
         "tokens": {"input": result.input_tokens, "output": result.output_tokens},
         "started_at": started.isoformat(),
         "finished_at": datetime.now(timezone.utc).isoformat(),
+        "packages_installed": result.packages,
         "commands": [{k: v for k, v in c.items() if k != "output"} for c in result.commands],
         "source_patch": "source.patch" if diff.strip() else None,
         "new_files": untracked,
