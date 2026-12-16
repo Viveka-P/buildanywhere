@@ -1,0 +1,14 @@
+# buildanywhere test corpus v1: small C projects, built for arm64.
+# Format: <name> <build system> <repo URL>
+# Ordered from simplest to hardest, so the easy cases are scored first
+# if the spending cap stops the run early.
+linenoise  make       https://github.com/antirez/linenoise
+lz4        make       https://github.com/lz4/lz4
+pigz       make       https://github.com/madler/pigz
+cjson      cmake      https://github.com/DaveGamble/cJSON
+json-c     cmake      https://github.com/json-c/json-c
+cmatrix    cmake      https://github.com/abishekvashok/cmatrix
+iperf      autotools  https://github.com/esnet/iperf
+htop       autotools  https://github.com/htop-dev/htop
+minisign   cmake      https://github.com/jedisct1/minisign
+tmux       autotools  https://github.com/tmux/tmux
